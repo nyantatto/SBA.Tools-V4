@@ -3,6 +3,10 @@
    (ai/), kept in Cache Storage "sba-ai-1" after the one-time download. */
 import {pipeline,env} from './transformers.min.js';
 const BASE=new URL('./',self.location.href).href,CN='sba-ai-1';
+/* Security (V4.1): this worker may only read files from the app's own site. Any other address is refused,
+   so a setting or a library change can never send a note or load a model from somewhere else. */
+const _fetch=self.fetch.bind(self);self.fetch=(u,o)=>{let x;try{x=new URL(u&&u.url?u.url:String(u),BASE)}catch(e){return Promise.reject(e)}
+ if(x.origin!==self.location.origin&&x.protocol!=='blob:'&&x.protocol!=='data:')return Promise.reject(new Error('Diblokir: hanya file dari aplikasi ini'));return _fetch(u,o)};
 env.allowRemoteModels=false;env.allowLocalModels=true;env.localModelPath=BASE+'models/';
 env.useBrowserCache=false;env.useFSCache=false;
 env.backends.onnx.wasm.wasmPaths=BASE;env.backends.onnx.wasm.numThreads=1;
