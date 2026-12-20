@@ -1,0 +1,23 @@
+/* V4 AI worker: turns short sentences into meaning vectors with a small multilingual model,
+   fully on the device. No network to any AI service: files come from this app's own folder
+   (ai/), kept in Cache Storage "sba-ai-1" after the one-time download. */
+import {pipeline,env} from './transformers.min.js';
+const BASE=new URL('./',self.location.href).href,CN='sba-ai-1';
+env.allowRemoteModels=false;env.allowLocalModels=true;env.localModelPath=BASE+'models/';
+env.useBrowserCache=false;env.useFSCache=false;
+env.backends.onnx.wasm.wasmPaths=BASE;env.backends.onnx.wasm.numThreads=1;
+/* The model file is stored in two parts (hosting limit of 100 MB per file); join them here. */
+async function get(u){let r=null;try{const c=await caches.open(CN);r=await c.match(u)}catch(e){}if(!r){r=await fetch(u);if(!r.ok)return undefined}return r}
+env.useCustomCache=true;
+env.customCache={async match(name){const u=new URL(String(name),BASE).href;
+  if(/model_quantized\.onnx$/.test(u)){const a=await get(u+'.part0'),b=await get(u+'.part1');if(!a||!b)return undefined;
+   return new Response(new Blob([await a.blob(),await b.blob()]),{headers:{'Content-Type':'application/octet-stream'}})}
+  return get(u)},
+ async put(){}};
+let ext=null;
+self.onmessage=async e=>{const m=e.data||{};
+ if(m.type==='init'){try{ext=await pipeline('feature-extraction',m.model,{dtype:'q8',device:'wasm'});await ext(['query: halo'],{pooling:'mean',normalize:true});self.postMessage({type:'ready'})}
+  catch(err){self.postMessage({type:'error',error:String(err&&err.message||err)})}return}
+ if(m.type==='embed'){try{if(!ext)throw new Error('model belum dimuat');const out=await ext(m.texts,{pooling:'mean',normalize:true});const d=out.dims[1],v=[];
+   for(let i=0;i<m.texts.length;i++)v.push(Array.from(out.data.subarray(i*d,(i+1)*d)));self.postMessage({id:m.id,ok:true,vecs:v})}
+  catch(err){self.postMessage({id:m.id,ok:false,error:String(err&&err.message||err)})}}};
