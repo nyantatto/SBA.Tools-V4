@@ -2664,6 +2664,15 @@ const SOP_GEM={v:1,name:'Flow Layanan Sales Associate (GEM)',
  info:'menginformasikan|menginfokan|menginfoin|infoin|menjelaskan|memberitahu|memberi tahu|mengatakan|menyampaikan|menawarkan',
  fixed:'(namun|tapi|tetapi|lalu|kemudian)\\b[^.]*\\b(akhirnya (dapat|bisa)? ?(benar|menemukan)|diperbaiki|memperbaiki\\w*|dikoreksi mandiri|mengoreksi sendiri|menjadi benar|langsung sadar)',
  conseq:'(sehingga|hingga|membuat|akibatnya)\\b[^.]*\\b(lebih mahal|tidak muncul|rugi|kerugian|selisih|tidak bisa melanjutkan|gagal|batal)',
+ /* allowed but not recommended: never a plus, 0 at most, and the composer says why (Lilo, 23 Dec 2026). need = must be in the note;
+    unless = it is really the customer who does it, or only copying from the form; ok = helping, fine unless the note says noask;
+    same = steps that are part of the same act: a plus for any other step in the note stays a plus */
+ notplus:[
+  {same:['ins','sys','conf'],need:'asuransi\\w*|insurance|polis|blibli ?care\\+?',beh:'B14',why:'Form asuransi sebaiknya diisi customer sendiri. SA membantu kalau customer minta',
+   re:'(mengisi|mengisikan|isi|isikan|ngisi|ngisiin|isiin|menuliskan|melengkapi) (\\w+ ){0,3}form\\w*|form\\w* (\\w+ ){0,4}(diisi|diisikan|diisiin) (langsung |sendiri |oleh |sama ){0,2}(dia|sa|sales|trainee)',
+   unless:'(menawarkan|merekomendasikan|menjelaskan)|(meminta|minta|mempersilakan|mempersilahkan|mengarahkan|menyuruh|mengajak|membimbing|memandu|mengingatkan|memastikan|membiarkan|memberikan|menyerahkan|menawarkan)( tolong| kepada| ke)?( customer| dia)?( untuk| agar| supaya)?( \\w+){0,2} (mengisi|isi|melengkapi|menuliskan)|(meminta|minta)( \\w+){0,2} isi|customer( \\w+)? (mengisi|isi|melengkapi|menuliskan)|(dari|berdasarkan|sesuai|melihat) form',
+   ok:'membantu|bantu|menolong|dibantu|(diminta|dimintai|permintaan|minta|meminta) (tolong |bantuan |oleh )?customer|customer( \\w+)? (minta|meminta|kesulitan|kesusahan|bingung|kebingungan|tidak bisa)',
+   noask:'(tanpa|tidak|belum|bukan) (\\w+ )?(diminta|dimintai|disuruh|permintaan)|customer tidak (minta|meminta)'}],
  /* questions and statements about the process are not doing the process */
  ask:'bertanya|tanya|menanyakan (apakah|terkait|tentang|bagaimana|gimana)|memastikan (pertanyaan|informasi|judul)|meminta tolong trainer',
  hypo:'apabila|kalau|kalo|jika|seandainya|bagaimana|gimana|apakah|boleh ?kah',
@@ -2706,7 +2715,8 @@ function sopData(P){return(P&&P.sop&&P.sop.acts)?P.sop:SOP_GEM}
 function sopComp(D){if(SOP_C&&SOP_C.D===D)return SOP_C;const W=s=>new RegExp('\\b(?:'+s+')\\b','g'),W1=s=>new RegExp('\\b(?:'+s+')\\b');
  SOP_C={D,acts:D.acts.map((a,n)=>Object.assign({},a,{n,rx:W(a.re),lx:a.loss?W1(a.loss):null})),done:W(D.done),miss:W(D.miss),notmiss:W(D.notmiss),
   wrong:W(D.wrong),late:W(D.late),help:W(D.help),qual:W(D.qual),fixed:W1(D.fixed),badStart:new RegExp('^\\s*(?:\\w+\\s+)?(?:'+D.bad.map(b=>b.re).join('|')+'|'+D.qual+')\\b'),lossword:W1(D.lossword||'(?!)'),info:W1(D.info||'(?!)'),goodq:W1(D.goodq||'(?!)'),conseq:W1(D.conseq),ask:W1(D.ask),hypo:W1(D.hypo),stmt:W1(D.stmt),
-  bad:D.bad.map(b=>Object.assign({},b,{rx:W(b.re),ux:b.unless?W1(b.unless):null,uxa:b.unlessAll?W1(b.unlessAll):null})),good:D.good.map(b=>Object.assign({},b,{rx:W(b.re)}))};return SOP_C}
+  bad:D.bad.map(b=>Object.assign({},b,{rx:W(b.re),ux:b.unless?W1(b.unless):null,uxa:b.unlessAll?W1(b.unlessAll):null})),good:D.good.map(b=>Object.assign({},b,{rx:W(b.re)})),
+  notplus:(D.notplus||[]).map(n=>Object.assign({},n,{rx:W1(n.re),nx:W1(n.need),ux:W1(n.unless||'(?!)'),ox:W1(n.ok||'(?!)'),ax:W1(n.noask||'(?!)')}))};return SOP_C}
 /* all acts in a clause, earlier data entries win where two overlap */
 function sopActs(C,x){const L=[];C.acts.forEach(a=>{a.rx.lastIndex=0;let m;while((m=a.rx.exec(x))){const i=m.index,e=i+m[0].length;if(!L.some(o=>i<o.e&&e>o.i))L.push({a,i,e})}});return L.sort((p,q)=>p.i-q.i)}
 /* the act a mistake word is about: the most specific act just after it, else the nearest one before it */
@@ -2781,8 +2791,11 @@ function sopRead(P,text,frame){const C=sopComp(sopData(P));const names=(P.roster
   if(capped)why='Atas arahan trainer, tidak dihitung kurang. '+why;else if(score===0)why='Ada bagian yang baik dan ada yang belum. '+why}
  else if(oks.length){const a=oks.find(x=>!x.good)||oks[0];main={k:'ok',act:a.good?null:a,beh:a.beh};score=f.instruction==='instructed'&&!f.react?0:1;why=a.good?'':(a.step+': dilakukan')}
  else{main={k:'ask',act:null,beh:'B20'};score=1;why='Aktif bertanya'}
- const act=main.act,beh=act?act.beh:main.beh||null;
- return{score,capped,own:!!(act&&act.own),mild:!!(main&&main.mild),fixed:!!(fails.length&&C.fixed.test(t)),beh,rp:act?act.rp:null,kind:main.k,loss:score<=-2,why,word:main.w||'',ask:o.q,n:fails.length,ok:oks.length,
+ /* allowed but not recommended (data: notplus): a plus becomes 0, a mistake keeps its own score */
+ const np=score>0&&!o.q&&!o.stmt?C.notplus.find(n=>n.rx.test(head)&&n.nx.test(t)&&!n.ux.test(t)&&(n.ax.test(t)||!n.ox.test(t))&&!oks.some(x=>!x.good&&!(n.same||[]).includes(x.id))):null;
+ if(np){score=0;why=np.why;main={k:'np',act:main.act,beh:np.beh}}
+ const act=main.act,beh=np?np.beh:act?act.beh:main.beh||null;
+ return{score,capped,np:!!np,own:!!(act&&act.own),mild:!!(main&&main.mild),fixed:!!(fails.length&&C.fixed.test(t)),beh,rp:act?act.rp:null,kind:main.k,loss:score<=-2,why,word:main.w||'',ask:o.q,n:fails.length,ok:oks.length,
   fails:fails.map(x=>({k:x.k,step:x.act?x.act.step:x.why,w:x.w,loss:x.loss}))}}
 /* what the composer fills in: the kamus result, corrected by the job knowledge (only when AI reading is on for the batch) */
 function sopPrefill(P,text,a){if(!a||a.special||a.learned||typeof aiOn!=='function'||!aiOn(P))return a;let r;try{r=sopRead(P,text)}catch(e){return a}if(!r)return a;
@@ -2796,12 +2809,12 @@ function sopPrefill(P,text,a){if(!a||a.special||a.learned||typeof aiOn!=='functi
  /* kamus −2 for a slip with no money at stake ("belum selesai"): the step reading says −1, the trainer checks */
  else if(r.score===-1&&k===-2&&(r.kind!=='bad'||r.mild)&&!r.loss){s=-1;soft2=true}
  else if(r.score<0)s=Math.min(r.score,k);else if(r.score===0)s=Math.min(0,k);else s=k<0?0:Math.max(r.score,k);
- if(s===k&&(r.score>0)===(k>0)&&!(r.rp&&r.score<0)&&!(r.own&&r.beh&&r.beh!==a.beh))return Object.assign({},a,{sop:r});
+ if(!r.np&&s===k&&(r.score>0)===(k>0)&&!(r.rp&&r.score<0)&&!(r.own&&r.beh&&r.beh!==a.beh))return Object.assign({},a,{sop:r});
  const b=r.beh&&behOf(P,r.beh)?behOf(P,r.beh):null,useB=b&&(s!==k||!a.beh||r.own);
  const o=Object.assign({},a,{score:s,o2r:s,sop:r,mixed:false});
  if(useB){o.beh=b.id;o.tags=[b.theme]}
  if(r.rp&&rpOf(P,r.rp)&&(s<0||!a.rpi||useB&&r.own))o.rpi=r.rp;
- if(s<=-2&&r.loss){o.review=true;o.reviewWhy=r.why}else if(soft2){o.review=true;o.reviewWhy='Kamus memberi −2, langkah kerja menilai −1 karena tidak ada kerugian. Cek skornya.'}else if(r.score>0&&k<0){o.review=true;o.reviewWhy='Catatan berisi hal baik dan kurang. Cek skornya.'}
+ if(r.np){o.review=true;o.reviewWhy=r.why+'.'}else if(s<=-2&&r.loss){o.review=true;o.reviewWhy=r.why}else if(soft2){o.review=true;o.reviewWhy='Kamus memberi −2, langkah kerja menilai −1 karena tidak ada kerugian. Cek skornya.'}else if(r.score>0&&k<0){o.review=true;o.reviewWhy='Catatan berisi hal baik dan kurang. Cek skornya.'}
  return o}
 const noteAn=(text,P)=>sopPrefill(P,text,analyze(text,P));
 
@@ -2992,10 +3005,11 @@ function aiReason(P,f,emb){const R={v:AI_VER,model:emb?aiCur().M:null,observatio
  let so=null,sopSc=null;try{if(!crit&&!f.refused)so=sopRead(P,f.text,f)}catch(e){}
  if(so){const ss=so.score;
   if(ss<0){const ks0=main.k&&main.k.score<0?main.k.score:0;sopSc=Math.min(ss,ks0);pol='neg';why.unshift(so.why+'.')}
+  else if(so.np){if(pol!=='neg'){sopSc=0;pol='neutral'}why.unshift(so.why+'.')}
   else if(ss===0&&so.n&&so.capped){sopSc=0;if(pol==='neg'||pol==='pos')pol='neutral'}
   else if(ss===0&&so.n){sopSc=0;if(pol==='pos'||pol==='neutral')pol='mixed';why.unshift(so.why+'.')}
   else if(ss>0&&(pol==='neutral'||pol==='pos')&&f.instruction!=='instructed'){sopSc=Math.max(1,main.k&&main.k.score>0?main.k.score:1);pol='pos'}
-  if(sopSc!==null&&so.beh&&(ss<0||!main.beh)&&behOf(P,so.beh)){if(main.beh&&main.beh!==so.beh&&!main.alt.includes(main.beh))main.alt.unshift(main.beh);main.beh=so.beh}}
+  if(sopSc!==null&&so.beh&&(ss<0||so.np||!main.beh)&&behOf(P,so.beh)){if(main.beh&&main.beh!==so.beh&&!main.alt.includes(main.beh))main.alt.unshift(main.beh);main.beh=so.beh}}
  const beh=main.beh,b=behOf(P,beh);
  const strength=pol==='pos'&&f.pressure?'strong':(main.src==='kamus'&&main.near.length&&main.near.slice(0,3).some(x=>x.b===beh))?'strong':main.src?'moderate':'weak';
  /* matches */
